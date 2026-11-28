@@ -7,7 +7,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[-]` dropped (reason i
 ## Current focus
 
 - **Phase:** P1 Data (P0 done except P0.8)
-- **Next task:** P1.4 (needs O-1 real coordinates first, or proceed on the Berlin placeholder)
+- **Next task:** P1.5 (weather on the Berlin placeholder until O-1; re-fetch takes ~1 s per source)
 - **Blocked on:** P0.8 needs a GitHub remote; O-1 real site coordinates before P1.4
 - **Last updated:** 2026-11-28
 
@@ -61,7 +61,7 @@ Goal: cache every external input locally, stamp it with when it was known, and m
   *Done when:* a test shows rows with `issued_at > as_of` are never returned.
 - [x] **P1.3** Price adapter: Energy-Charts day-ahead DE-LU, behind a `DayAheadPriceSource` interface so ENTSO-E can plug in as a fallback (now P1.10). Convert €/MWh to €/kWh, label the resolution (60/15 min), and use the publication time as `issued_at`.
   *Done when:* fixture tests pass, and a real fetch covers the backtest window.
-- [ ] **P1.4** Weather actuals adapter: Open-Meteo historical (GHI, DNI, DHI, temperature, wind, cloud cover) at the site.
+- [x] **P1.4** Weather actuals adapter: Open-Meteo historical (GHI, DNI, DHI, temperature, wind, cloud cover) at the site. Uses the archive API with `models=ecmwf_ifs` (D-015).
   *Done when:* one year is fetched, with gaps either absent or reported.
 - [ ] **P1.5** Weather forecast adapter: archived forecasts by lead time (Open-Meteo Previous Runs, ICON models) with `issued_at`.
   *Done when:* for a sample day, `issued_at` precedes the target time and the day-ahead forecast measurably differs from actuals.
@@ -221,6 +221,7 @@ Goal: 24h-ahead quantile forecasts (at least q10/q50/q90) of house load and PV, 
 | D-012 | 2026-11-28 | As-of queries run in pandas over month-pruned Parquet files. No DuckDB for now | A year of one source is ~35k rows. pandas keeps the code free of SQL string building, which would also have needed a lint suppression. Bring DuckDB back if a query outgrows memory. |
 | D-013 | 2026-11-28 | Energy-Charts is fetched one calendar year per request, with up to 4 attempts on HTTP 429 (honouring `Retry-After`, then exponential backoff) | Monthly requests got rate-limited on the fourth call (`Retry-After: 7`), and one request already serves a full year. |
 | D-014 | 2026-11-28 | ENTSO-E fallback deferred (P1.10) | It needs a token that only the user can register for. The interface is in place so it drops in without changes elsewhere. |
+| D-015 | 2026-11-28 | Weather actuals come from the Open-Meteo archive with `models=ecmwf_ifs` (9 km, 2017+). Every variable is stored as a mean over [t, t+1h) labelled t: radiation is shifted back an hour, and instants are averaged pairwise. `issued_at = fetched_at` | `best_match` resolves to IFS today but could change silently. ERA5 is 28 km and lags ~6 days. One semantics per row avoids mixing interval means with instants. Actuals are ground truth only, so no earlier availability is claimed. |
 
 ## Open decisions
 
@@ -272,3 +273,4 @@ Written from memory on 2026-11-28 and checked the same day. ✅ = confirmed, ✏
   - Tooling: `make verify` now runs `uv lock --check`. Bit generators (`PCG64`, `SeedSequence` and others) are banned outside `eis.core.rng`. `/build/` and `/dist/` are anchored.
   - Added CLI tests for `eis config show`. 71 tests pass.
 - 2026-11-28: P1.3 done (Energy-Charts). Real fetch 2024-01-01 → 2026-11-29: 56,138 contiguous intervals (15,334 hourly, 40,804 at 15 min), 35 monthly files, 1.2 MB. The backtest window has exactly 35,040 quarter-hours, all on the 15-min MTU. Spot ranges −0.500 to 0.747 €/kWh, median 0.109; 1,860 intervals (5.3%) are negative. On real data, tomorrow's prices are invisible at 12:59 CET and present at 13:00. The network contract caught the CLI building an HTTP client, which now lives in `eis.data.http`. 86 tests pass.
+- 2026-11-28: P1.4 done for the Berlin placeholder. 25,507 hours (2024-01-01 → 2026-11-28 18:00 UTC), 0 missing, 35 monthly files. Physics check on real data: the GHI-weighted mean time of day in 2025 is 11:05 UTC against solar noon at ~11:06 UTC, which confirms interval-start labels (end labels would give ~12:06). 2025 GHI is 1,213 kWh/m², above Berlin's usual ~1,000–1,150. 2025 was a very sunny year, but IFS may also run high, so cross-check it against PVGIS in P2.1. No night-time GHI, and DHI ≤ GHI everywhere. 97 tests pass.

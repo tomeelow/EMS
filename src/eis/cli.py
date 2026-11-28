@@ -7,6 +7,7 @@ import typer
 from eis.core.config import load_config
 from eis.data.energy_charts import EnergyChartsPrices
 from eis.data.http import default_client
+from eis.data.open_meteo import OpenMeteoActuals, missing_hours
 from eis.data.store import RawStore
 
 app = typer.Typer(no_args_is_help=True, help="Energy Intelligence Platform")
@@ -53,4 +54,34 @@ def data_prices(
     typer.echo(
         f"{len(frame)} intervals {frame['ts_utc'].min()} → {frame['ts_utc'].max()} "
         f"(rows by resolution in minutes: {resolutions}); {len(paths)} monthly files under {root}"
+    )
+
+
+@data_app.command("weather-actuals")
+def data_weather_actuals(
+    start: UtcDay,
+    end: Annotated[datetime, typer.Option(formats=["%Y-%m-%d"], help="UTC date, exclusive")],
+    config: Annotated[Path, typer.Option(exists=True, dir_okay=False)] = DEFAULT_CONFIG,
+    root: Annotated[Path, typer.Option(help="Data store root")] = DEFAULT_DATA_ROOT,
+) -> None:
+    """Fetch Open-Meteo actual weather (ECMWF IFS) at the config's site into the store."""
+    site = load_config(config).site
+    start_utc, end_utc = start.replace(tzinfo=UTC), end.replace(tzinfo=UTC)
+    with default_client() as client:
+        source = OpenMeteoActuals(
+            client,
+            clock=lambda: datetime.now(UTC),
+            latitude_deg=site.latitude_deg,
+            longitude_deg=site.longitude_deg,
+        )
+        frame = source.fetch(start_utc, end_utc)
+    if frame.empty:
+        typer.echo("No weather returned for that range.")
+        raise typer.Exit(1)
+    paths = RawStore(root).write(source.spec, frame)
+    gaps = missing_hours(frame, start_utc, min(end_utc, frame["ts_utc"].max().to_pydatetime()))
+    typer.echo(
+        f"{site.name}: {len(frame)} hours {frame['ts_utc'].min()} → {frame['ts_utc'].max()}; "
+        f"{len(gaps)} missing hours{': ' + ', '.join(map(str, gaps[:5])) if len(gaps) else ''}; "
+        f"{len(paths)} monthly files under {root}"
     )

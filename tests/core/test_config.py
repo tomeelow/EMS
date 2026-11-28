@@ -33,7 +33,7 @@ def test_limits_mirror_battery_and_grid() -> None:
         ("battery", "charge_efficiency_frac", 1.2),
         ("pv", "tilt_deg", 120.0),
         ("site", "latitude_deg", 95.0),
-        ("tariff", "vat_frac", -0.1),
+        ("tariff", "feed_in_eur_per_kwh", -0.01),
         ("site", "bundesland", "XX"),
         ("site", "bidding_zone", "FR"),
     ],

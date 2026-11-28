@@ -1,4 +1,6 @@
+import itertools
 import tomllib
+from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
@@ -66,14 +68,62 @@ class GridConfig(_Frozen):
     max_export_kw: NonNegative
 
 
-class TariffConfig(_Frozen):
-    """Retail import = (spot + grid fee + levies) * (1 + VAT). Parameters are open decision O-5."""
+class TariffPeriod(_Frozen):
+    """Per-kWh parts of the import price, net of VAT, for local days [valid_from, valid_until).
 
+    Import = (spot + every component) * (1 + VAT). Fixed annual and monthly fees are left out:
+    no decision can change them.
+    """
+
+    valid_from: date
+    valid_until: date
     grid_fee_eur_per_kwh: NonNegative
-    levies_eur_per_kwh: NonNegative
+    concession_fee_eur_per_kwh: NonNegative
+    electricity_tax_eur_per_kwh: NonNegative
+    chp_levy_eur_per_kwh: NonNegative
+    offshore_levy_eur_per_kwh: NonNegative
+    special_grid_use_levy_eur_per_kwh: NonNegative
+    supplier_markup_eur_per_kwh: NonNegative
     vat_frac: Frac
+
+    @property
+    def adder_net_eur_per_kwh(self) -> float:
+        return (
+            self.grid_fee_eur_per_kwh
+            + self.concession_fee_eur_per_kwh
+            + self.electricity_tax_eur_per_kwh
+            + self.chp_levy_eur_per_kwh
+            + self.offshore_levy_eur_per_kwh
+            + self.special_grid_use_levy_eur_per_kwh
+            + self.supplier_markup_eur_per_kwh
+        )
+
+    @model_validator(mode="after")
+    def _non_empty(self) -> Self:
+        if self.valid_from >= self.valid_until:
+            raise ValueError("valid_from must be before valid_until")
+        return self
+
+
+class TariffConfig(_Frozen):
+    """Retail prices around day-ahead spot. Periods must be contiguous: pricing a day outside
+    them fails, so a stale schedule can't silently price a new year with old fees.
+    """
+
+    periods: Annotated[tuple[TariffPeriod, ...], Field(min_length=1)]
+    # EEG feed-in is fixed for 20 years at the rate of the plant's commissioning month.
     feed_in_eur_per_kwh: NonNegative
     no_feed_in_at_negative_spot: bool
+
+    @model_validator(mode="after")
+    def _contiguous(self) -> Self:
+        for before, after in itertools.pairwise(self.periods):
+            if before.valid_until != after.valid_from:
+                raise ValueError(
+                    f"tariff periods must be contiguous and ordered: {before.valid_until} "
+                    f"is followed by {after.valid_from}"
+                )
+        return self
 
 
 class LoadConfig(_Frozen):

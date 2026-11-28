@@ -1,5 +1,5 @@
 # Default scenario. Site and house spec are placeholders (PLAN.md O-1);
-# tariff values are rough 2026 German figures to be confirmed (O-5).
+# the tariff is sourced (O-5 settled in P1.6) except the assumed supplier markup.
 seed = 20261128
 
 [site]
@@ -34,11 +34,34 @@ max_import_kw = 30.0
 max_export_kw = 7.0
 
 [tariff]
-grid_fee_eur_per_kwh = 0.10
-levies_eur_per_kwh = 0.04
-vat_frac = 0.19
-feed_in_eur_per_kwh = 0.078
+# Plant commissioned Nov 2025 (start of the backtest window); PLAN.md Facts, P1.1.
+feed_in_eur_per_kwh = 0.0786
 no_feed_in_at_negative_spot = true
+
+# Berlin household on a dynamic tariff, sources in PLAN.md Facts (P1.6). Net of VAT.
+[[tariff.periods]]
+valid_from = 2025-01-01
+valid_until = 2026-01-01
+grid_fee_eur_per_kwh = 0.0997
+concession_fee_eur_per_kwh = 0.0239
+electricity_tax_eur_per_kwh = 0.0205
+chp_levy_eur_per_kwh = 0.00277
+offshore_levy_eur_per_kwh = 0.00816
+special_grid_use_levy_eur_per_kwh = 0.01558
+supplier_markup_eur_per_kwh = 0.015
+vat_frac = 0.19
+
+[[tariff.periods]]
+valid_from = 2026-01-01
+valid_until = 2027-01-01
+grid_fee_eur_per_kwh = 0.0746
+concession_fee_eur_per_kwh = 0.0239
+electricity_tax_eur_per_kwh = 0.0205
+chp_levy_eur_per_kwh = 0.00446
+offshore_levy_eur_per_kwh = 0.00941
+special_grid_use_levy_eur_per_kwh = 0.01559
+supplier_markup_eur_per_kwh = 0.015
+vat_frac = 0.19
 
 [load]
 annual_kwh = 4000.0

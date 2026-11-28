@@ -100,7 +100,7 @@ These rules keep the results honest. Each one gets a mechanical check, and the c
 - **Time:** use tz-aware UTC everywhere internally. Convert to `Europe/Berlin` only for display and calendar features. The grid is 15 minutes, and a timestamp labels the interval it *starts*: `t` means `[t, t+15min)`. DST days have 92 or 100 local intervals, so never assume 96 per local day.
 - **Units go in names:** `_kw` (mean power over the interval), `_kwh`, `_eur`, `_eur_per_kwh`, `_frac` (0–1). `energy_kwh = power_kw * 0.25`. No bare `power`, `price` or `soc`.
 - **Signs:** `grid_kw > 0` is import and `< 0` is export. `battery_kw > 0` is charging. `pv_kw` and `load_kw` are always ≥ 0.
-- **Prices:** day-ahead spot is `spot_eur_per_kwh`, converted from €/MWh in the adapter. What the household pays and earns is `import_eur_per_kwh` / `export_eur_per_kwh` from the tariff model. Never optimize against raw spot.
+- **Prices:** day-ahead spot is `spot_eur_per_kwh`, converted from €/MWh in the adapter. What the household pays and earns is `import_eur_per_kwh` / `export_eur_per_kwh` from `eis.core.tariff.retail_prices`, which `optimize` and `eval` both use. Never optimize against raw spot.
 - **Config:** pydantic models live in `core/config.py` and scenarios in `configs/*.toml`. Physical and tariff parameters are never literals in code.
 - **Data:** raw downloads under `data/raw/<source>/` are immutable and gitignored, and derived data goes under `data/processed/`. Every stored forecast or price row carries `issued_at` and `fetched_at`.
 - **Models:** artefacts live under `models/<name>/<version>/` with a `metadata.json` (training window, features, data hash, metrics). They are gitignored.

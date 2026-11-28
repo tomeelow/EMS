@@ -32,6 +32,7 @@ Rows marked *(planned)* don't exist yet. Their task is in brackets.
 | `uv run eis data prices --start YYYY-MM-DD --end YYYY-MM-DD` | Fetch DE-LU day-ahead prices into `data/` |
 | `uv run eis data weather-actuals --start … --end …` | Fetch actual weather at the config's site into `data/` |
 | `uv run eis data weather-forecasts --start … --end …` | Fetch archived ICON forecasts (leads of 1 and 2 days) at the config's site. P1.9 merges these `data` commands into `eis data fetch` |
+| `uv run eis data households [--rebuild]` | Download GoiEner and WPuQ (~3 GB, pinned checksums), then build long-format household load and the split manifest (~2 min; skipped when current) |
 | *(planned, P1.9)* `uv run eis data fetch --start … --end …` | Populates the local data cache (idempotent) |
 | *(planned, P5.6)* `uv run eis backtest --start … --end … --controllers rule,mpc,oracle` | Headline economics |
 | *(planned, P7.2)* `uv run eis live advance` | Catches the live house up to now |
@@ -39,7 +40,7 @@ Rows marked *(planned)* don't exist yet. Their task is in brackets.
 
 ## Stack
 
-Python 3.12 · uv · ruff (lint + format) · pyright (strict) · pytest + hypothesis + pytest-socket · import-linter · pydantic v2 (config) · pandas at boundaries and numpy in hot loops · pandera (frame schemas) · Parquet (pyarrow) · pvlib · LightGBM · HiGHS · typer · Streamlit. The LLM provider is pluggable and gets decided in P8.1.
+Python 3.12 · uv · ruff (lint + format) · pyright (strict) · pytest + hypothesis + pytest-socket · import-linter · pydantic v2 (config) · pandas at boundaries and numpy in hot loops · pandera (frame schemas) · Parquet (pyarrow) · PyTables + zstandard (reading the WPuQ and GoiEner archives) · pvlib · LightGBM · HiGHS · typer · Streamlit. The LLM provider is pluggable and gets decided in P8.1.
 
 ## Architecture
 
@@ -89,7 +90,7 @@ These rules keep the results honest. Each one gets a mechanical check, and the c
    - perturbing any actual after `t` never changes the plan at `t` (hypothesis test, P5.2)
 2. **Only validated actions reach the house.** `sim` applies only `ValidatedSetpoint`, and only `safety.validate()` constructs one. This covers every controller and every agent proposal. Check: type signature plus `tests/test_constructor_guard.py`.
 3. **The agent never decides numbers.** It calls tools, and every number in its answers must appear in a tool result. Actions it proposes go through `safety`. Check: grounding check in the agent eval (P8.5).
-4. **Sim households are held out.** Households used to generate the house's occupant load are excluded from load-model training. Check: split manifest plus a disjointness test (P1.7).
+4. **Sim households are held out.** Households used to generate the house's occupant load are excluded from load-model training. Checks: `SplitManifest` refuses a WPuQ household in train/val and a GoiEner one in sim, and `read_loads` returns only the requested split (`tests/data/test_households.py`).
 5. **Energy balance holds every step:** `pv_kw + grid_kw = load_kw + battery_kw (+ ev_kw)`. Check: an assertion in sim plus a hypothesis test (P2.4).
 6. **The oracle is a lower bound:** `cost_oracle ≤ cost_mpc` and `cost_oracle ≤ cost_rule` on every window. A violation means a modelling bug, not a good result. Check: property test (P4.5).
 7. **Reproducible:** the same config and seed give an identical ledger. All randomness goes through an explicit `np.random.Generator` made by `eis.core.rng.make_rng`, never global `np.random` or `random`. Checks: ruff TID251 and NPY002 (config in `pyproject.toml`), plus a determinism test (P5.3).
@@ -118,6 +119,7 @@ These rules keep the results honest. Each one gets a mechanical check, and the c
 - Negative prices are common on sunny weekends. The optimizer needs PV curtailment, and it must not "burn" energy by charging and discharging in the same interval.
 - Public holidays differ by Bundesland, so use the `holidays` package with `subdiv`.
 - Energy-Charts rate-limits bursts (HTTP 429, `Retry-After: 7`), so fetch a year per request. Its `end` parameter is inclusive, and the adapter drops that last point.
+- Household datasets (P1.7). GoiEner timestamps are naive Europe/Madrid wall time labelling the hour's *end*; its metadata's `Z` suffix is wrong. WPuQ indexes are Unix seconds labelling the 15-min interval's *start*. WPuQ WITH_PV household feeds are net of PV. Read household load only through `eis.data.households.read_loads`.
 - Sources for these facts are in PLAN.md → *Facts to verify* (checked 2026-11-28).
 
 ## Glossary

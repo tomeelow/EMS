@@ -8,6 +8,7 @@ import typer
 from eis.core.config import load_config
 from eis.data.energy_charts import EnergyChartsPrices
 from eis.data.http import default_client
+from eis.data.load_datasets import build_all, summarize
 from eis.data.open_meteo import OpenMeteoActuals, OpenMeteoForecasts, missing_hours
 from eis.data.store import RawStore
 
@@ -89,6 +90,25 @@ def data_weather_forecasts(
         for lead, rows in frame.groupby("lead_days")
     ]
     typer.echo(f"{site_name}: {'; '.join(per_lead)}; {files} monthly files under {root}")
+
+
+@data_app.command("households")
+def data_households(
+    root: Annotated[Path, typer.Option(help="Data store root")] = DEFAULT_DATA_ROOT,
+    rebuild: Annotated[bool, typer.Option(help="Rebuild even if the manifest is current")] = False,
+) -> None:
+    """Fetch GoiEner and WPuQ, build long-format household load and the split manifest."""
+    with default_client() as client:
+        manifest = build_all(client, root, rebuild=rebuild)
+    for s in summarize(root, manifest):
+        rejected = ", ".join(f"{k} {v}" for k, v in sorted(s.rejected.items())) or "none"
+        typer.echo(
+            f"{s.dataset}: {s.households} households, {s.rows:,} rows, "
+            f"{s.first_ts:%Y-%m-%d} → {s.last_ts:%Y-%m-%d}; median {s.median_kwh_per_year:,.0f} "
+            f"kWh/yr over {s.median_years:.1f} years; rejected: {rejected}"
+        )
+    counts = ", ".join(f"{k} {v}" for k, v in manifest.counts().items())
+    typer.echo(f"splits: {counts}")
 
 
 def _fetch_weather(

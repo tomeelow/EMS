@@ -1,6 +1,9 @@
-.PHONY: verify format-check lint typecheck contracts test format
+.PHONY: verify lock-check format-check lint typecheck contracts test format
 
-verify: format-check lint typecheck contracts test
+verify: lock-check format-check lint typecheck contracts test
+
+lock-check:
+	uv lock --check
 
 format-check:
 	uv run ruff format --check .

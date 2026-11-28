@@ -14,7 +14,8 @@ def kw_to_kwh(power_kw: float) -> float:
 
 
 def require_utc(ts: datetime) -> datetime:
-    if ts.tzinfo is None or ts.utcoffset() != timedelta(0):
+    # A zero offset alone isn't enough: Europe/London has one all winter.
+    if ts.tzinfo is None or ts.utcoffset() != timedelta(0) or ts.tzname() != "UTC":
         raise ValueError(f"expected a tz-aware UTC datetime, got {ts!r}")
     return ts.astimezone(UTC)
 

@@ -7,7 +7,6 @@ name = "Berlin placeholder"
 latitude_deg = 52.52
 longitude_deg = 13.41
 altitude_m = 34.0
-timezone = "Europe/Berlin"
 bundesland = "BE"
 bidding_zone = "DE-LU"
 

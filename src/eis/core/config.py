@@ -1,6 +1,6 @@
 import tomllib
 from pathlib import Path
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -15,14 +15,21 @@ class _Frozen(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
 
+# ISO 3166-2:DE subdivision codes, as the `holidays` package expects them.
+Bundesland = Literal[
+    "BB", "BE", "BW", "BY", "HB", "HE", "HH", "MV", "NI", "NW", "RP", "SH", "SL", "SN", "ST", "TH"
+]
+
+
 class SiteConfig(_Frozen):
+    """The local time zone is fixed (eis.core.time.LOCAL_TZ) because the market is (D-001)."""
+
     name: str
     latitude_deg: Annotated[float, Field(ge=-90.0, le=90.0)]
     longitude_deg: Annotated[float, Field(ge=-180.0, le=180.0)]
     altitude_m: float = 0.0
-    timezone: str = "Europe/Berlin"
-    bundesland: str = Field(min_length=2, max_length=2, description="ISO 3166-2:DE subdivision")
-    bidding_zone: str = "DE-LU"
+    bundesland: Bundesland
+    bidding_zone: Literal["DE-LU"] = "DE-LU"
 
 
 class PVConfig(_Frozen):

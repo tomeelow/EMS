@@ -7,6 +7,7 @@ requires-python = ">=3.12"
 dependencies = [
     "numpy>=2.0",
     "pandas>=2.2",
+    "pyarrow>=26.0.1",
     "pydantic>=2.8",
     "typer>=0.12",
 ]
@@ -46,7 +47,8 @@ select = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]
+# S603: tests run git on our own tree; there is no untrusted input to guard against.
+"tests/**" = ["S101", "S603"]
 # The single sanctioned place to create generators.
 "src/eis/core/rng.py" = ["TID251"]
 
@@ -56,6 +58,12 @@ ban-relative-imports = "all"
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "random".msg = "Pass an explicit np.random.Generator instead (CLAUDE.md invariant 7)."
 "numpy.random.default_rng".msg = "Create generators only via eis.core.rng so every run is seeded (CLAUDE.md invariant 7)."
+"numpy.random.PCG64".msg = "Create generators only via eis.core.rng so every run is seeded (CLAUDE.md invariant 7)."
+"numpy.random.PCG64DXSM".msg = "Create generators only via eis.core.rng so every run is seeded (CLAUDE.md invariant 7)."
+"numpy.random.MT19937".msg = "Create generators only via eis.core.rng so every run is seeded (CLAUDE.md invariant 7)."
+"numpy.random.Philox".msg = "Create generators only via eis.core.rng so every run is seeded (CLAUDE.md invariant 7)."
+"numpy.random.SFC64".msg = "Create generators only via eis.core.rng so every run is seeded (CLAUDE.md invariant 7)."
+"numpy.random.SeedSequence".msg = "Create generators only via eis.core.rng so every run is seeded (CLAUDE.md invariant 7)."
 
 [tool.pyright]
 include = ["src", "tests"]

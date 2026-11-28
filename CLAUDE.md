@@ -25,7 +25,7 @@ Rows marked *(planned)* don't exist yet. Their task is in brackets.
 
 | Command | What it does |
 |---|---|
-| `make verify` | Format check, lint, typecheck, import contracts and tests. Run it before claiming anything is done. |
+| `make verify` | Lockfile check, format check, lint, typecheck, import contracts and tests. Run it before claiming anything is done. |
 | `make test` | pytest only, with the network disabled and warnings as errors |
 | `make format` | Auto-format and apply safe lint fixes |
 | `uv run eis config show [path]` | Validate a scenario config and print it |
@@ -36,7 +36,7 @@ Rows marked *(planned)* don't exist yet. Their task is in brackets.
 
 ## Stack
 
-Python 3.12 · uv · ruff (lint + format) · pyright (strict) · pytest + hypothesis + pytest-socket · import-linter · pydantic v2 (config) · pandas at boundaries and numpy in hot loops · pandera (frame schemas) · Parquet + DuckDB · pvlib · LightGBM · HiGHS · typer · Streamlit. The LLM provider is pluggable and gets decided in P8.1.
+Python 3.12 · uv · ruff (lint + format) · pyright (strict) · pytest + hypothesis + pytest-socket · import-linter · pydantic v2 (config) · pandas at boundaries and numpy in hot loops · pandera (frame schemas) · Parquet (pyarrow) · pvlib · LightGBM · HiGHS · typer · Streamlit. The LLM provider is pluggable and gets decided in P8.1.
 
 ## Architecture
 
@@ -81,7 +81,7 @@ If a change needs an arrow that isn't in this table, stop and say so. Don't rout
 These rules keep the results honest. Each one gets a mechanical check, and the check is the real rule. Until the check exists, its task in PLAN.md is open, so don't treat the rule as enforced. When a check lands, replace the task ID below with its file path.
 
 1. **No look-ahead.** At decision time `t`, the controller and forecasters see only data with `issued_at ≤ t` (forecasts, prices) or `measured_at ≤ t` (meter readings). The house runs on actual weather, while the controller only ever gets forecasts. Checks:
-   - data queries take a required `as_of` (P1.2)
+   - `RawStore.as_of()` takes a required `as_of`, checked by a property test (`tests/data/test_store.py`). `RawStore.latest()` exists only for ground truth (sim inputs, evaluation)
    - the four pure packages can't reach data or each other (import-linter contracts in `pyproject.toml`)
    - perturbing any actual after `t` never changes the plan at `t` (hypothesis test, P5.2)
 2. **Only validated actions reach the house.** `sim` applies only `ValidatedSetpoint`, and only `safety.validate()` constructs one. This covers every controller and every agent proposal. Check: type signature plus `tests/test_constructor_guard.py`.

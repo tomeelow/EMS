@@ -34,9 +34,11 @@ def test_limits_mirror_battery_and_grid() -> None:
         ("pv", "tilt_deg", 120.0),
         ("site", "latitude_deg", 95.0),
         ("tariff", "vat_frac", -0.1),
+        ("site", "bundesland", "XX"),
+        ("site", "bidding_zone", "FR"),
     ],
 )
-def test_invalid_values_rejected(section: str, key: str, value: float) -> None:
+def test_invalid_values_rejected(section: str, key: str, value: float | str) -> None:
     raw = _default_dict()
     raw[section][key] = value
     with pytest.raises(ValidationError):

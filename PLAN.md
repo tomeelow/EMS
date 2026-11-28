@@ -7,7 +7,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[-]` dropped (reason i
 ## Current focus
 
 - **Phase:** P1 Data (P0 done except P0.8)
-- **Next task:** P1.2
+- **Next task:** P1.3
 - **Blocked on:** P0.8 needs a GitHub remote; O-1 real site coordinates before P1.4
 - **Last updated:** 2026-11-28
 
@@ -57,7 +57,7 @@ Goal: cache every external input locally, stamp it with when it was known, and m
 
 - [x] **P1.1** Check every item under *Facts to verify*, and fix CLAUDE.md where they're wrong.
   *Done when:* each item is ticked or corrected, with its source.
-- [ ] **P1.2** Cache layer: an immutable raw store (Parquet, partitioned by source and date) with `issued_at` / `fetched_at` columns, DuckDB views, and an `as_of` query helper.
+- [x] **P1.2** Cache layer: an immutable raw store (Parquet, partitioned by source and month) with `issued_at` / `fetched_at` columns and an `as_of` query helper. DuckDB was dropped (D-012).
   *Done when:* a test shows rows with `issued_at > as_of` are never returned.
 - [ ] **P1.3** Price adapter: Energy-Charts day-ahead DE-LU, with ENTSO-E as a fallback behind the same interface. Convert €/MWh to €/kWh, label the resolution (60/15 min), and use the publication time as `issued_at`.
   *Done when:* fixture tests pass, and a real fetch covers the backtest window.
@@ -123,7 +123,7 @@ Goal: 24h-ahead quantile forecasts (at least q10/q50/q90) of house load and PV, 
 - [ ] **P4.5** Oracle: the same formulation over the full window with actual load and PV.
   *Done when:* a property test holds oracle ≤ rule and oracle ≤ MPC on random instances.
 - [ ] **P4.6** Safety validator: setpoint → `ValidatedSetpoint | Rejection`, checking power limits, SoC bounds, grid limit and reserve. It also validates agent override proposals.
-  *Done when:* hypothesis shows a `ValidatedSetpoint` never violates limits.
+  *Done when:* hypothesis shows a `ValidatedSetpoint` never violates limits. Also test, through `validate()`, that a `ValidatedSetpoint` can't be mutated and compares by value. Those tests were deferred from the 2026-11-28 review because the constructor guard allows no direct construction in tests.
 - [ ] **P4.7** DecisionRecord: inputs, plan, objective breakdown, duals and binding constraints, serialized to Parquet/JSON.
   *Done when:* a record round-trips, and replaying it reproduces the plan exactly.
 
@@ -216,6 +216,7 @@ Goal: 24h-ahead quantile forecasts (at least q10/q50/q90) of house load and PV, 
 | D-009 | 2026-11-28 | The facade is a top-level `eis.api` package, not `engine.api` | import-linter can't forbid `eis.engine` while allowing `eis.engine.api`. A separate package keeps the agent/app contracts exact. |
 | D-010 | 2026-11-28 | Network ban enforced by an import-linter contract, not ruff banned-api | A ruff per-file ignore for `data/` would also lift the `random` ban there. |
 | D-011 | 2026-11-28 | `ValidatedSetpoint` is a slotted class, not a dataclass, guarded by an AST test | `dataclasses.replace()` could otherwise forge a modified copy. The test also catches aliases, subclasses and `__new__`. |
+| D-012 | 2026-11-28 | As-of queries run in pandas over month-pruned Parquet files. No DuckDB for now | A year of one source is ~35k rows. pandas keeps the code free of SQL string building, which would also have needed a lint suppression. Bring DuckDB back if a query outgrows memory. |
 
 ## Open decisions
 
@@ -255,3 +256,14 @@ Written from memory on 2026-11-28 and checked the same day. ✅ = confirmed, ✏
 - 2026-11-28: P0.2–P0.7 done. `make verify` green: ruff clean, pyright strict 0 errors, 10/10 import contracts kept, 29 tests pass. Probes confirmed that optimize→sim, engine→httpx and agent→engine imports break contracts; `random`, `np.random.rand`, `np.random.default_rng`, naive `datetime.now/utcnow/datetime()` fail lint; a ValidatedSetpoint built in sim fails the guard test. `eis config show` rejects an invalid SoC config. Python 3.12.13, uv 0.11.20.
 - 2026-11-28: P0.1 done with the first commit.
 - 2026-11-28: P1.1 done. Six facts confirmed or refined, none wrong enough to change the design. New findings: the Energy-Charts license is per bidding zone; Open-Meteo is non-commercial only, hourly, with preceding-hour radiation labels; ICON archived forecasts start in late Jan 2024; the 2027 EEG reform is pending.
+- 2026-11-28: P1.2 done. `eis.data.store.RawStore` gives content-addressed, read-only Parquet files per source and month, with `as_of()` and `latest()`. A hypothesis property test (150 examples, multiple fetch batches, month boundary) matches a reference implementation. Two deliberate breakages were caught: removing the issued_at filter, and keeping the oldest version instead of the newest. 48 tests pass.
+- 2026-11-28: Bug found during P1.2: the unanchored `data/` rule in `.gitignore` also matched `src/eis/data/` and `tests/data/`, so commit 06dbe01 is missing `src/eis/data/__init__.py`. Patterns are now anchored (`/data/`, `/models/`, `/reports/`). `tests/test_repo_hygiene.py` now fails if any `.py` under `src/` or `tests/` is gitignored. It caught the old rule when that was restored on purpose. Ruff S603 is allowed in `tests/` only (user decision).
+- 2026-11-28: Review of P0–P1.2. Fixed, each first confirmed by a probe:
+  - `require_utc` accepted Europe/London in winter (zero offset, not UTC). It now also checks the zone name.
+  - `Setpoint`, `HouseState` and `Limits` now validate at construction (finite values, fractions in [0, 1], grid-aligned timestamps, SoC bounds ordered).
+  - `ValidatedSetpoint` could be changed by attribute assignment. It is now immutable and compares by value.
+  - A crash mid-write left a read-only `.tmp` that blocked later writes. The store now removes it before writing.
+  - Two specs with the same source name could share a directory. The store now pins each source to its columns (`_columns.json`), and reads fail loudly on a mismatch.
+  - Config: `bundesland` is a typed list of the 16 codes, `bidding_zone` is `Literal["DE-LU"]`, and the unused `timezone` field is gone (LOCAL_TZ is the single source).
+  - Tooling: `make verify` now runs `uv lock --check`. Bit generators (`PCG64`, `SeedSequence` and others) are banned outside `eis.core.rng`. `/build/` and `/dist/` are anchored.
+  - Added CLI tests for `eis config show`. 71 tests pass.

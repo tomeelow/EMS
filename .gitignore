@@ -3,8 +3,8 @@ __pycache__/
 *.py[cod]
 .venv/
 *.egg-info/
-build/
-dist/
+/build/
+/dist/
 
 # Tool caches
 .pytest_cache/
@@ -15,9 +15,9 @@ dist/
 htmlcov/
 
 # Data, models and outputs are reproducible from code + config
-data/
-models/
-reports/
+/data/
+/models/
+/reports/
 
 # Secrets
 .env

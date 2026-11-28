@@ -1,4 +1,5 @@
-from datetime import UTC, date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
+from zoneinfo import ZoneInfo
 
 import pytest
 from hypothesis import given
@@ -58,6 +59,16 @@ def test_kw_to_kwh_uses_quarter_hour() -> None:
     assert kw_to_kwh(4.0) == pytest.approx(1.0)
 
 
-def test_require_utc_rejects_other_offsets() -> None:
+@pytest.mark.parametrize(
+    "tz",
+    [timezone(timedelta(hours=1)), ZoneInfo("Europe/Berlin"), ZoneInfo("Europe/London")],
+)
+def test_require_utc_rejects_non_utc_zones_even_with_zero_offset(tz: tzinfo) -> None:
+    # Europe/London is UTC+0 in January; it still isn't UTC.
     with pytest.raises(ValueError, match="UTC"):
-        require_utc(datetime(2026, 1, 1, tzinfo=timezone(timedelta(hours=1))))
+        require_utc(datetime(2026, 1, 15, 12, tzinfo=tz))
+
+
+@pytest.mark.parametrize("tz", [UTC, ZoneInfo("UTC"), ZoneInfo("Etc/UTC")])
+def test_require_utc_accepts_utc_spellings(tz: tzinfo) -> None:
+    assert require_utc(datetime(2026, 1, 15, 12, tzinfo=tz)).tzinfo is UTC

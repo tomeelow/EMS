@@ -132,3 +132,12 @@ def test_a_missing_lead_series_is_rejected() -> None:
     del body["hourly_units"]["temperature_2m_previous_day1"]
     with pytest.raises(WeatherDataError, match="temperature_2m_previous_day1"):
         _adapter(body).fetch(*WINDOW)
+
+
+def test_forecasts_ahead_of_today_are_requested() -> None:
+    # Unlike the archive, Previous Runs serves future valid times; the issued_at filter keeps
+    # only those whose lead-N run already existed.
+    seen: list[httpx.Request] = []
+    _adapter(clock=datetime(2026, 6, 20, 12, 0, tzinfo=UTC), seen=seen).fetch(*WINDOW)
+    (request,) = seen
+    assert request.url.params["end_date"] == "2026-06-21"

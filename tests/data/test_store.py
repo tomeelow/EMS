@@ -235,3 +235,21 @@ def test_reading_with_a_mismatched_spec_fails_loudly(tmp_path: Path) -> None:
     clash = SourceSpec(SPEC.name, value_columns=("other_value",), key_columns=("model",))
     with pytest.raises(StoreError, match="does not match"):
         store.as_of(clash, *WINDOW, as_of=BASE)
+
+
+def test_write_new_stores_only_versions_not_yet_stored(tmp_path: Path) -> None:
+    store = RawStore(tmp_path)
+    issued = BASE - timedelta(days=1)
+    first = [(BASE + i * STEP, "a", issued, BASE, 1.0) for i in range(4)]
+    assert store.write_new(SPEC, _frame(first)) == 4
+    later = BASE + timedelta(hours=2)
+    overlap = [(BASE + i * STEP, "a", issued, later, 2.0) for i in range(2, 6)]
+    overlap.append((BASE, "a", later, later, 3.0))  # a newer version of a stored row
+    assert store.write_new(SPEC, _frame(overlap)) == 3
+    assert store.write_new(SPEC, _frame(overlap)) == 0
+    stored = store.versions(SPEC, *WINDOW)
+    assert len(stored) == 7
+    # The re-fetched rows with an unchanged issued_at keep their first stored value.
+    unchanged = stored[(stored[TS] == pd.Timestamp(BASE + 2 * STEP))]
+    assert unchanged["spot_eur_per_kwh"].tolist() == [1.0]
+    assert store.write_new(SPEC, _frame([])) == 0

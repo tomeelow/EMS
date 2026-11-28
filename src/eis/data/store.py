@@ -86,6 +86,32 @@ class RawStore:
             paths.append(path)
         return paths
 
+    def write_new(self, spec: SourceSpec, frame: pd.DataFrame) -> int:
+        """Store only the row versions (identity + issued_at) not stored yet; returns their count.
+
+        An incremental fetch overlaps what is stored; without this every overlapping row would
+        come back as a new file. A re-fetched row with the same issued_at but a different value
+        is kept as first stored.
+        """
+        if frame.empty:
+            return 0
+        version = [*spec.identity, ISSUED]
+        start, end = frame[TS].min(), frame[TS].max() + pd.Timedelta(microseconds=1)
+        stored = self.versions(spec, start.to_pydatetime(), end.to_pydatetime())
+        seen = pd.MultiIndex.from_frame(stored[version])
+        fresh = frame.loc[~pd.MultiIndex.from_frame(frame[version]).isin(seen)]
+        if fresh.empty:
+            return 0
+        self.write(spec, fresh.reset_index(drop=True))
+        return len(fresh)
+
+    def versions(self, spec: SourceSpec, start_utc: datetime, end_utc: datetime) -> pd.DataFrame:
+        """Every stored version of the rows in [start_utc, end_utc), for bookkeeping.
+
+        Never use this to build what a controller sees; that is what as_of() is for.
+        """
+        return self._read(spec, start_utc, end_utc).reset_index(drop=True)
+
     def as_of(
         self, spec: SourceSpec, start_utc: datetime, end_utc: datetime, *, as_of: datetime
     ) -> pd.DataFrame:

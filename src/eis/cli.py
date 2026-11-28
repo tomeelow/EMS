@@ -2,14 +2,26 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 
-import pandas as pd
 import typer
 
 from eis.core.config import load_config
 from eis.data.energy_charts import EnergyChartsPrices
+from eis.data.fetch import (
+    ActualsPolicy,
+    Fetcher,
+    FetchPolicy,
+    ForecastPolicy,
+    PricePolicy,
+    fetch_incremental,
+)
 from eis.data.http import default_client
 from eis.data.load_datasets import build_all, summarize
-from eis.data.open_meteo import OpenMeteoActuals, OpenMeteoForecasts, missing_hours
+from eis.data.open_meteo import (
+    ACTUALS_MODEL,
+    FORECAST_MODEL,
+    OpenMeteoActuals,
+    OpenMeteoForecasts,
+)
 from eis.data.store import RawStore
 
 app = typer.Typer(no_args_is_help=True, help="Energy Intelligence Platform")
@@ -20,8 +32,6 @@ app.add_typer(data_app, name="data")
 
 DEFAULT_CONFIG = Path("configs/house.default.toml")
 DEFAULT_DATA_ROOT = Path("data")
-
-UtcDay = Annotated[datetime, typer.Option(formats=["%Y-%m-%d"], help="UTC date, inclusive start")]
 
 
 @app.callback()
@@ -37,59 +47,57 @@ def config_show(
     typer.echo(load_config(path).model_dump_json(indent=2))
 
 
-@data_app.command("prices")
-def data_prices(
-    start: UtcDay,
-    end: Annotated[datetime, typer.Option(formats=["%Y-%m-%d"], help="UTC date, exclusive")],
+@data_app.command("fetch")
+def data_fetch(
+    start: Annotated[
+        datetime | None, typer.Option(formats=["%Y-%m-%d"], help="UTC date; default all history")
+    ] = None,
+    end: Annotated[
+        datetime | None, typer.Option(formats=["%Y-%m-%d"], help="UTC date, exclusive; default now")
+    ] = None,
+    config: Annotated[Path, typer.Option(exists=True, dir_okay=False)] = DEFAULT_CONFIG,
     root: Annotated[Path, typer.Option(help="Data store root")] = DEFAULT_DATA_ROOT,
+    households: Annotated[bool, typer.Option(help="Also build the household datasets")] = True,
 ) -> None:
-    """Fetch DE-LU day-ahead prices from Energy-Charts into the store."""
-    start_utc, end_utc = start.replace(tzinfo=UTC), end.replace(tzinfo=UTC)
+    """Bring the local store up to date: prices, weather actuals and forecasts, households.
+
+    Incremental: only rows that could exist and aren't stored yet are requested.
+    """
+    site = load_config(config).site
+    store = RawStore(root)
+    start_utc = start.replace(tzinfo=UTC) if start else None
+    end_utc = end.replace(tzinfo=UTC) if end else None
+
+    def clock() -> datetime:
+        return datetime.now(UTC)
+
     with default_client() as client:
-        source = EnergyChartsPrices(client, clock=lambda: datetime.now(UTC))
-        frame = source.fetch(start_utc, end_utc)
-    if frame.empty:
-        typer.echo("No published prices in that range.")
-        raise typer.Exit(1)
-    paths = RawStore(root).write(source.spec, frame)
-    resolutions = frame["resolution_minutes"].value_counts().sort_index().to_dict()
-    typer.echo(
-        f"{len(frame)} intervals {frame['ts_utc'].min()} → {frame['ts_utc'].max()} "
-        f"(rows by resolution in minutes: {resolutions}); {len(paths)} monthly files under {root}"
-    )
-
-
-@data_app.command("weather-actuals")
-def data_weather_actuals(
-    start: UtcDay,
-    end: Annotated[datetime, typer.Option(formats=["%Y-%m-%d"], help="UTC date, exclusive")],
-    config: Annotated[Path, typer.Option(exists=True, dir_okay=False)] = DEFAULT_CONFIG,
-    root: Annotated[Path, typer.Option(help="Data store root")] = DEFAULT_DATA_ROOT,
-) -> None:
-    """Fetch Open-Meteo actual weather (ECMWF IFS) at the config's site into the store."""
-    start_utc, end_utc = start.replace(tzinfo=UTC), end.replace(tzinfo=UTC)
-    site_name, frame, files = _fetch_weather(OpenMeteoActuals, start_utc, end_utc, config, root)
-    typer.echo(
-        f"{site_name}: {len(frame)} hours {frame['ts_utc'].min()} → {frame['ts_utc'].max()}; "
-        f"{_gaps(frame, start_utc, end_utc)}; {files} monthly files under {root}"
-    )
-
-
-@data_app.command("weather-forecasts")
-def data_weather_forecasts(
-    start: UtcDay,
-    end: Annotated[datetime, typer.Option(formats=["%Y-%m-%d"], help="UTC date, exclusive")],
-    config: Annotated[Path, typer.Option(exists=True, dir_okay=False)] = DEFAULT_CONFIG,
-    root: Annotated[Path, typer.Option(help="Data store root")] = DEFAULT_DATA_ROOT,
-) -> None:
-    """Fetch archived DWD ICON forecasts (1 and 2 days ahead) at the config's site."""
-    start_utc, end_utc = start.replace(tzinfo=UTC), end.replace(tzinfo=UTC)
-    site_name, frame, files = _fetch_weather(OpenMeteoForecasts, start_utc, end_utc, config, root)
-    per_lead = [
-        f"lead {lead} d: {len(rows)} hours, {_gaps(rows, start_utc, end_utc)}"
-        for lead, rows in frame.groupby("lead_days")
-    ]
-    typer.echo(f"{site_name}: {'; '.join(per_lead)}; {files} monthly files under {root}")
+        lat, lon = site.latitude_deg, site.longitude_deg
+        sources: list[tuple[Fetcher, FetchPolicy]] = [
+            (EnergyChartsPrices(client, clock), PricePolicy()),
+            (
+                OpenMeteoActuals(client, clock, latitude_deg=lat, longitude_deg=lon),
+                ActualsPolicy(latitude_deg=lat, longitude_deg=lon, model=ACTUALS_MODEL),
+            ),
+            (
+                OpenMeteoForecasts(client, clock, latitude_deg=lat, longitude_deg=lon),
+                ForecastPolicy(latitude_deg=lat, longitude_deg=lon, model=FORECAST_MODEL),
+            ),
+        ]
+        for fetcher, policy in sources:
+            result = fetch_incremental(store, fetcher, policy, clock, start_utc, end_utc)
+            asked = ", ".join(
+                f"{a:%Y-%m-%d %H:%M} → {b:%Y-%m-%d %H:%M}" for a, b in result.requested
+            )
+            span = f"{result.oldest} → {result.newest}" if result.newest else "nothing stored"
+            typer.echo(
+                f"{policy.name}: {result.rows_written} new rows"
+                f" (requested {asked or 'nothing'}); stored {span}"
+            )
+        if households:
+            manifest = build_all(client, root)
+            counts = ", ".join(f"{k} {v}" for k, v in manifest.counts().items())
+            typer.echo(f"households: splits {counts}")
 
 
 @data_app.command("households")
@@ -109,31 +117,3 @@ def data_households(
         )
     counts = ", ".join(f"{k} {v}" for k, v in manifest.counts().items())
     typer.echo(f"splits: {counts}")
-
-
-def _fetch_weather(
-    source_type: type[OpenMeteoActuals] | type[OpenMeteoForecasts],
-    start_utc: datetime,
-    end_utc: datetime,
-    config: Path,
-    root: Path,
-) -> tuple[str, pd.DataFrame, int]:
-    site = load_config(config).site
-    with default_client() as client:
-        source = source_type(
-            client,
-            clock=lambda: datetime.now(UTC),
-            latitude_deg=site.latitude_deg,
-            longitude_deg=site.longitude_deg,
-        )
-        frame = source.fetch(start_utc, end_utc)
-    if frame.empty:
-        typer.echo("No weather returned for that range.")
-        raise typer.Exit(1)
-    return site.name, frame, len(RawStore(root).write(source.spec, frame))
-
-
-def _gaps(frame: pd.DataFrame, start_utc: datetime, end_utc: datetime) -> str:
-    gaps = missing_hours(frame, start_utc, min(end_utc, frame["ts_utc"].max().to_pydatetime()))
-    listed = ": " + ", ".join(map(str, gaps[:5])) if len(gaps) else ""
-    return f"{len(gaps)} missing hours{listed}"

@@ -102,13 +102,15 @@ class _Site:
     ) -> tuple[pd.Timestamp, _HourlyResponse]:
         # end_date is inclusive, so its day carries the label at end_utc that the last interval
         # needs (the radiation mean ending there and the closing instant).
-        # The archive refuses end dates after today.
+        # The archive refuses end dates after today. Previous Runs serves future valid times, but
+        # beyond ~lead x 24 h ahead it repeats the latest run, so the issued_at filter must stay.
         today = pd.Timestamp(require_utc(self.clock())).date()
+        last_day = pd.Timestamp(end_utc).date()
         params = {
             "latitude": str(self.latitude_deg),
             "longitude": str(self.longitude_deg),
             "start_date": pd.Timestamp(start_utc).date().isoformat(),
-            "end_date": min(pd.Timestamp(end_utc).date(), today).isoformat(),
+            "end_date": (min(last_day, today) if url == ARCHIVE_URL else last_day).isoformat(),
             "hourly": ",".join(hourly),
             "models": model,
             "timezone": "UTC",

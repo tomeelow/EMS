@@ -6,16 +6,16 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[-]` dropped (reason i
 
 ## Current focus
 
-- **Phase:** P1 Data (P0 done except P0.8)
+- **Phase:** P1 Data (P0 done)
 - **Next task:** P1.6 (weather is on the Berlin placeholder until O-1; a full re-fetch takes ~30 s per source)
-- **Blocked on:** P0.8 needs a GitHub remote; O-1 real site coordinates before P1.4
+- **Blocked on:** O-1 real site coordinates (the Berlin placeholder is in use; re-fetch weather once they're known); P1.10 needs an ENTSO-E token
 - **Last updated:** 2026-11-28
 
 ## Milestones
 
 | Phase | Outcome | Exit check | Status |
 |---|---|---|---|
-| P0 Foundations | An empty repo where the invariants are already checks | `make verify` is green, and a forbidden import makes it fail | Done except P0.8 (CI, needs a remote) |
+| P0 Foundations | An empty repo where the invariants are already checks | `make verify` is green, and a forbidden import makes it fail | Done |
 | P1 Data | Prices, weather (forecast + actual) and household data are cached and queryable as-of | `eis data fetch` covers the backtest window, and the as-of tests pass | In progress |
 | P2 House simulator | A year of the uncontrolled house | Plausible annual totals, and the energy-balance property test passes | Not started |
 | P3 Forecasting | Probabilistic 24h load and PV forecasts | They beat the baselines on held-out data with calibrated intervals | Not started |
@@ -48,7 +48,7 @@ Goal: turn the invariants in CLAUDE.md into checks before any domain code exists
   *Done when:* DST tests (92/100 local intervals) and the guard test pass.
 - [x] **P0.7** Config: pydantic models plus `configs/house.default.toml` (site, PV, battery, tariff, seed), using the defaults in O-1.
   *Done when:* the config round-trips, and invalid values (e.g. `soc_min_frac > soc_max_frac`, negative capacity) are rejected.
-- [ ] **P0.8** CI: a GitHub Actions workflow that runs `make verify` on push. This needs a GitHub remote, so skip it until one exists.
+- [x] **P0.8** CI: a GitHub Actions workflow that runs `make verify` on push. See `.github/workflows/verify.yml`, with actions pinned to commit SHAs and uv pinned to 0.11.20.
   *Done when:* a green run shows on GitHub.
 
 ## P1 Data layer
@@ -276,3 +276,4 @@ Written from memory on 2026-11-28 and checked the same day. ✅ = confirmed, ✏
 - 2026-11-28: P1.3 done (Energy-Charts). Real fetch 2024-01-01 → 2026-11-29: 56,138 contiguous intervals (15,334 hourly, 40,804 at 15 min), 35 monthly files, 1.2 MB. The backtest window has exactly 35,040 quarter-hours, all on the 15-min MTU. Spot ranges −0.500 to 0.747 €/kWh, median 0.109; 1,860 intervals (5.3%) are negative. On real data, tomorrow's prices are invisible at 12:59 CET and present at 13:00. The network contract caught the CLI building an HTTP client, which now lives in `eis.data.http`. 86 tests pass.
 - 2026-11-28: P1.4 done for the Berlin placeholder. 25,507 hours (2024-01-01 → 2026-11-28 18:00 UTC), 0 missing, 35 monthly files. Physics check on real data: the GHI-weighted mean time of day in 2025 is 11:05 UTC against solar noon at ~11:06 UTC, which confirms interval-start labels (end labels would give ~12:06). 2025 GHI is 1,213 kWh/m², above Berlin's usual ~1,000–1,150. 2025 was a very sunny year, but IFS may also run high, so cross-check it against PVGIS in P2.1. No night-time GHI, and DHI ≤ GHI everywhere. 97 tests pass.
 - 2026-11-28: P1.5 done for the Berlin placeholder. Real fetch 2024-02-01 → 2026-11-28 22:00 UTC: lead 1 has 24,767 hours with 0 missing; lead 2 has 24,731, with 36 missing (2026-04-10 00:00 → 04-11 11:00, reported). 34 monthly files. Against ECMWF actuals, lead-1 GHI has bias −12 W/m², RMSE 63 W/m², corr 0.958, and its sum is 8% below the actuals; temperature has RMSE 1.3 °C, corr 0.989. Lead 2 is slightly worse (GHI RMSE 67). The ICON-vs-IFS GHI offset feeds the P2.1 PVGIS check. At a decision at 2026-06-20 10:00 UTC, `as_of` returns lead 1 up to +19 h and lead 2 up to +43 h. Two mutations were caught: no issue-time filter, and no lead offset. 108 tests pass. Actuals and forecasts now share one request/parse path in `open_meteo.py`.
+- 2026-11-28: P0.8 done. Repo pushed to github.com/tomeelow/EMS. The first CI run on main (46180587644) is green: 108 tests, 10/10 contracts kept. Negative check on a throwaway branch: a lint-clean `from eis.data.store import RawStore` in `eis.optimize` made CI fail at `contracts` (run 46180726657, "9 kept, 1 broken"). The branch was then deleted.

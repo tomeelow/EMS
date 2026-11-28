@@ -25,7 +25,7 @@ Rows marked *(planned)* don't exist yet. Their task is in brackets.
 
 | Command | What it does |
 |---|---|
-| `make verify` | Lockfile check, format check, lint, typecheck, import contracts and tests. Run it before claiming anything is done. |
+| `make verify` | Lockfile check, format check, lint, typecheck, import contracts and tests. Run it before claiming anything is done. CI runs it on every push (`.github/workflows/verify.yml`). |
 | `make test` | pytest only, with the network disabled and warnings as errors |
 | `make format` | Auto-format and apply safe lint fixes |
 | `uv run eis config show [path]` | Validate a scenario config and print it |

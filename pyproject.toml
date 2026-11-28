@@ -5,6 +5,7 @@ description = "Energy Intelligence Platform: forecast, optimize and explain a ho
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "holidays>=0.60",
     "httpx>=0.29.0",
     "numpy>=2.0",
     "pandas>=2.2",

@@ -5,6 +5,7 @@ description = "Energy Intelligence Platform: forecast, optimize and explain a ho
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "httpx>=0.29.0",
     "numpy>=2.0",
     "pandas>=2.2",
     "pyarrow>=26.0.1",
@@ -161,3 +162,5 @@ source_modules = [
     "eis.engine", "eis.eval", "eis.api", "eis.agent", "eis.app", "eis.cli",
 ]
 forbidden_modules = ["httpx", "requests", "urllib3", "aiohttp"]
+# Direct imports only: engine and cli legitimately reach the network through eis.data.
+allow_indirect_imports = true

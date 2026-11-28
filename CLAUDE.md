@@ -29,6 +29,7 @@ Rows marked *(planned)* don't exist yet. Their task is in brackets.
 | `make test` | pytest only, with the network disabled and warnings as errors |
 | `make format` | Auto-format and apply safe lint fixes |
 | `uv run eis config show [path]` | Validate a scenario config and print it |
+| `uv run eis data prices --start YYYY-MM-DD --end YYYY-MM-DD` | Fetch DE-LU day-ahead prices into `data/` (P1.9 replaces it with `eis data fetch`) |
 | *(planned, P1.9)* `uv run eis data fetch --start … --end …` | Populates the local data cache (idempotent) |
 | *(planned, P5.6)* `uv run eis backtest --start … --end … --controllers rule,mpc,oracle` | Headline economics |
 | *(planned, P7.2)* `uv run eis live advance` | Catches the live house up to now |
@@ -112,6 +113,7 @@ These rules keep the results honest. Each one gets a mechanical check, and the c
 - Licenses: Energy-Charts prices are licensed per bidding zone (DE-LU: CC BY 4.0 via SMARD), so store `license_info` and show the attribution. Open-Meteo is CC BY 4.0 and its free API is non-commercial only.
 - Negative prices are common on sunny weekends. The optimizer needs PV curtailment, and it must not "burn" energy by charging and discharging in the same interval.
 - Public holidays differ by Bundesland, so use the `holidays` package with `subdiv`.
+- Energy-Charts rate-limits bursts (HTTP 429, `Retry-After: 7`), so fetch a year per request. Its `end` parameter is inclusive, and the adapter drops that last point.
 - Sources for these facts are in PLAN.md → *Facts to verify* (checked 2026-11-28).
 
 ## Glossary

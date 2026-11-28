@@ -7,7 +7,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[-]` dropped (reason i
 ## Current focus
 
 - **Phase:** P1 Data (P0 done except P0.8)
-- **Next task:** P1.1
+- **Next task:** P1.2
 - **Blocked on:** P0.8 needs a GitHub remote; O-1 real site coordinates before P1.4
 - **Last updated:** 2026-11-28
 
@@ -16,7 +16,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[-]` dropped (reason i
 | Phase | Outcome | Exit check | Status |
 |---|---|---|---|
 | P0 Foundations | An empty repo where the invariants are already checks | `make verify` is green, and a forbidden import makes it fail | Done except P0.8 (CI, needs a remote) |
-| P1 Data | Prices, weather (forecast + actual) and household data are cached and queryable as-of | `eis data fetch` covers the backtest window, and the as-of tests pass | Not started |
+| P1 Data | Prices, weather (forecast + actual) and household data are cached and queryable as-of | `eis data fetch` covers the backtest window, and the as-of tests pass | In progress |
 | P2 House simulator | A year of the uncontrolled house | Plausible annual totals, and the energy-balance property test passes | Not started |
 | P3 Forecasting | Probabilistic 24h load and PV forecasts | They beat the baselines on held-out data with calibrated intervals | Not started |
 | P4 Optimization | Rule-based, MPC and oracle controllers, plus safety | Hand-built price cases, the oracle-bound property test and the solve-time budget all pass | Not started |
@@ -55,7 +55,7 @@ Goal: turn the invariants in CLAUDE.md into checks before any domain code exists
 
 Goal: cache every external input locally, stamp it with when it was known, and make it queryable as-of.
 
-- [ ] **P1.1** Check every item under *Facts to verify*, and fix CLAUDE.md where they're wrong.
+- [x] **P1.1** Check every item under *Facts to verify*, and fix CLAUDE.md where they're wrong.
   *Done when:* each item is ticked or corrected, with its source.
 - [ ] **P1.2** Cache layer: an immutable raw store (Parquet, partitioned by source and date) with `issued_at` / `fetched_at` columns, DuckDB views, and an `as_of` query helper.
   *Done when:* a test shows rows with `issued_at > as_of` are never returned.
@@ -223,23 +223,30 @@ Goal: 24h-ahead quantile forecasts (at least q10/q50/q90) of house load and PV, 
 |---|---|---|---|
 | O-1 | Site coordinates and house spec | P0.7 | Placeholder: Berlin (52.52, 13.41), 8 kWp south-facing at 30°, 10 kWh / 5 kW battery, 4,000 kWh/yr load. Replace with the real coordinates. |
 | O-2 | Training data for the load model | P1.7 | Large: GoiEner (Spain, ~25k customers, hourly) and London Smart Meters (UK, ~5.5k homes, 30-min). German but small: WPuQ (Hamelin), HTW Berlin profiles, OPSD household data. Likely approach: train on a large set and hold out German households for the sim. Licenses need checking. |
-| O-3 | Hosting and state store | P7.1 | UI on Streamlit Community Cloud or HF Spaces. GitHub Actions cron advances the house. State in an HF dataset repo, a git data branch, or a free-tier DB (MotherDuck, Supabase). |
+| O-3 | Hosting and state store (Open-Meteo free tier is non-commercial; 15-min polling ≈ 96 calls/day is well within limits) | P7.1 | UI on Streamlit Community Cloud or HF Spaces. GitHub Actions cron advances the house. State in an HF dataset repo, a git data branch, or a free-tier DB (MotherDuck, Supabase). |
 | O-4 | LLM provider and model | P8.1 | Claude API (Haiku / Sonnet), local via Ollama, or others behind `LLMClient`. |
-| O-5 | Tariff parameters | P1.6 | Grid fee, levies, VAT 19%, the EEG feed-in rate for the install year, and whether the Solarspitzengesetz applies. |
+| O-5 | Tariff parameters | P1.6 | Grid fee and levies still open. Settled by P1.1: VAT 19%, feed-in 7.86 ct/kWh if commissioned at the start of the backtest window (Nov 2025), and no feed-in at negative spot. |
 | O-6 | Occupant load approach | P2.3 | Analog-day resampling (default) vs a bottom-up appliance model (CREST-style). |
 | O-7 | PV ground truth is synthetic (pvlib on reanalysis weather), so the P3.5 residual model only learns weather-forecast error, not soiling, shading, snow or inverter quirks | P3.5 | Accept it and disclose it in the results, or add a validation task against metered PV from a real dataset (OPSD, WPuQ). |
 
 ## Facts to verify (P1.1)
 
-Written from memory on 2026-11-28. Confirm them before building on them.
+Written from memory on 2026-11-28 and checked the same day. ✅ = confirmed, ✏️ = corrected or refined. "Probe" means a live API call from this machine.
 
-- [ ] SDAC day-ahead switched to a 15-min MTU on 1 Oct 2025, and was hourly before.
-- [ ] Day-ahead results publish at roughly 12:45–13:00 CET.
-- [ ] The Energy-Charts API price endpoint for DE-LU, plus its license and required attribution.
-- [ ] The ENTSO-E Transparency API token process (fallback source).
-- [ ] When Open-Meteo Previous Runs coverage starts, which ICON variables it archives (GHI/DNI/DHI?), and its free-use limits.
-- [ ] The current EEG feed-in rate and the Solarspitzengesetz rules for a 2025/26 install.
-- [ ] GitHub Actions scheduled workflows are best-effort (they can be delayed) and get disabled after 60 days without repo activity.
+- ✅ SDAC day-ahead switched to a 15-min MTU on trading day 30 Sep 2025, for delivery from 1 Oct 2025. Hourly before. Probe: Energy-Charts DE-LU returns 3600 s steps until 2025-09-30 22:00 UTC and 900 s after. Sources: [European Commission](https://energy.ec.europa.eu/news/eu-electricity-trading-day-ahead-markets-becomes-more-dynamic-2025-10-01_en), [NEMO Committee](https://nemo-committee.eu/assets/files/15-minute-mtu-in-sdac-was-implemented.pdf).
+- ✏️ Day-ahead order book closes 12:00 CET on D-1. Final results are published from about 12:57 CET (preliminary around 12:45). Use 13:00 local as `issued_at` for a safe margin. Source: [EPEX Day-Ahead MRC processes](https://www.epexspot.com/sites/default/files/download_center_files/Day-Ahead%20MRC%20Processes%20(02.07.2019).pdf) (2019, so the times may have shifted slightly).
+- ✏️ Energy-Charts: `GET https://api.energy-charts.info/price?bzn=DE-LU&start=YYYY-MM-DD&end=YYYY-MM-DD` works without registration and returns `unix_seconds`, `price` (EUR/MWh) and `license_info`. The docs also list `/v2/price`; try it first in P1.3. The license is **per bidding zone**. For DE-LU the probe returned "CC BY 4.0 … from Bundesnetzagentur | SMARD.de". Other zones may be private use only, so the adapter must store `license_info` and the app must show the attribution. Sources: probe, [API docs](https://api.energy-charts.info/llms.txt).
+- ✅ ENTSO-E token: register on the Transparency Platform, then email transparency@entsoe.eu with subject "RESTful API access" and your registered address. Approval typically takes ~3 working days. Then generate the token under My Account. It is passed as `securityToken`. Source: [ENTSO-E help center](https://transparencyplatform.zendesk.com/hc/en-us/articles/12845911031188).
+- ✏️ Open-Meteo Previous Runs (`previous-runs-api.open-meteo.com`):
+  - Probe: `shortwave_radiation`, `direct_radiation` and `temperature_2m` with `_previous_day1` exist for `icon_d2`, `icon_eu`, `icon_seamless` and `best_match` at the site from **late Jan 2024** (empty on 2024-01-15, complete on 2024-02-01) through today. That covers the backtest window (D-006) and gives ~21 months of earlier history for training.
+  - Data is hourly. Radiation is the mean of the *preceding* hour, so P1.5 must re-label it to interval-start and resample to 15 min.
+  - Free API is **non-commercial only**: < 10,000 calls/day, 5,000/hour, 600/min, 300,000/month. Data is CC BY 4.0.
+  - Sources: probe, [Previous Runs docs](https://open-meteo.com/en/docs/previous-runs-api), [terms](https://open-meteo.com/en/terms).
+- ✏️ Feed-in and negative prices:
+  - EEG feed-in rate for partial feed-in ≤ 10 kWp: 7.86 ct/kWh (commissioned Aug 2025–Jan 2026), 7.78 (Feb–Jul 2026), 7.70 (from Aug 2026). It drops 1% every six months. Sources: [Bundesnetzagentur](https://www.bundesnetzagentur.de/DE/Fachthemen/ElektrizitaetundGas/ErneuerbareEnergien/EEG_Foerderung/start.htm), [ADAC](https://www.adac.de/rund-ums-haus/energie/spartipps/einspeiseverguetung-pv-anlagen).
+  - § 51 EEG: the payment falls to zero whenever the spot price is negative. Plants under 100 kW are exempt only until the end of the calendar year in which they get a smart meter (intelligentes Messsystem). Under the Solarspitzengesetz this applies to plants commissioned from 25 Feb 2025. Lost periods extend the 20-year support period. Our house needs a smart meter for a dynamic tariff anyway, so `no_feed_in_at_negative_spot = true` is right for a 2025/26 install. Sources: [§ 51 EEG](https://www.gesetze-im-internet.de/eeg_2014/__51.html), [Grant Thornton](https://www.grantthornton.de/themen/2025/wirtschaftliche-auswirkungen-des-solarspitzengesetzes-auf-photovoltaik-windenergieanlagen-an-land/).
+  - **Pending:** an EEG reform for 2027 would end fixed feed-in for new plants. As of mid-Nov 2026, the coalition reportedly wants to keep it for PV ≤ 25 kW, but nothing has passed yet. This doesn't affect the backtest window. Revisit it for live mode and the P9.6 sizing what-ifs. Sources: [Bundestag](https://www.bundestag.de/dokumente/textarchiv/2026/kw39-de-energie-stromsektor-1211294), [ms-aktuell](https://ms-aktuell.de/welt/einspeiseverguetung-solaranlagen-14-11-2026/).
+- ✅ GitHub Actions: in public repos, scheduled workflows are disabled after 60 days without repo activity. Runs can be delayed under high load, worst at the top of the hour, so schedule off-minute (e.g. `7,22,37,52 * * * *`). Sources: [GitHub docs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows), [community write-up](https://dev.to/ksivamuthu/github-actions-scheduled-workflows-understanding-the-limitations-and-possible-solutions-5hm5).
 
 ## Progress log
 
@@ -247,3 +254,4 @@ Written from memory on 2026-11-28. Confirm them before building on them.
 - 2026-11-28: Plan reviewed. Layered build order kept (D-008). PV ground-truth realism logged as O-7.
 - 2026-11-28: P0.2–P0.7 done. `make verify` green: ruff clean, pyright strict 0 errors, 10/10 import contracts kept, 29 tests pass. Probes confirmed that optimize→sim, engine→httpx and agent→engine imports break contracts; `random`, `np.random.rand`, `np.random.default_rng`, naive `datetime.now/utcnow/datetime()` fail lint; a ValidatedSetpoint built in sim fails the guard test. `eis config show` rejects an invalid SoC config. Python 3.12.13, uv 0.11.20.
 - 2026-11-28: P0.1 done with the first commit.
+- 2026-11-28: P1.1 done. Six facts confirmed or refined, none wrong enough to change the design. New findings: the Energy-Charts license is per bidding zone; Open-Meteo is non-commercial only, hourly, with preceding-hour radiation labels; ICON archived forecasts start in late Jan 2024; the 2027 EEG reform is pending.

@@ -107,10 +107,12 @@ These rules keep the results honest. Each one gets a mechanical check, and the c
 ## Germany-specific gotchas
 
 - Day-ahead (SDAC) prices are 15-min since Oct 2025 and hourly before that. Adapters label the resolution, and anything spanning the switch must handle both.
-- Prices for the next day publish around 13:00 local. Before that, the known-price horizon ends at midnight, so the optimizer horizon must not assume 24h of known prices.
+- Prices for the next day publish around 13:00 local (final results ~12:57 CET). Before that, the known-price horizon ends at midnight, so the optimizer horizon must not assume 24h of known prices. Stamp day-ahead prices `issued_at` = 13:00 local on D-1.
+- Open-Meteo radiation values are hourly means of the *preceding* hour. Re-label them to interval-start before resampling to 15 min, or PV ends up shifted by an hour.
+- Licenses: Energy-Charts prices are licensed per bidding zone (DE-LU: CC BY 4.0 via SMARD), so store `license_info` and show the attribution. Open-Meteo is CC BY 4.0 and its free API is non-commercial only.
 - Negative prices are common on sunny weekends. The optimizer needs PV curtailment, and it must not "burn" energy by charging and discharging in the same interval.
 - Public holidays differ by Bundesland, so use the `holidays` package with `subdiv`.
-- Some of these facts were written from memory. PLAN.md → *Facts to verify* tracks them until P1.1 confirms them.
+- Sources for these facts are in PLAN.md → *Facts to verify* (checked 2026-11-28).
 
 ## Glossary
 

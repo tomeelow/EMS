@@ -1,0 +1,45 @@
+# Default scenario. Site and house spec are placeholders (PLAN.md O-1);
+# tariff values are rough 2026 German figures to be confirmed (O-5).
+seed = 20261128
+
+[site]
+name = "Berlin placeholder"
+latitude_deg = 52.52
+longitude_deg = 13.41
+altitude_m = 34.0
+timezone = "Europe/Berlin"
+bundesland = "BE"
+bidding_zone = "DE-LU"
+
+[pv]
+capacity_kwp = 8.0
+tilt_deg = 30.0
+azimuth_deg = 180.0
+inverter_ac_kw = 7.0
+system_losses_frac = 0.14
+
+[battery]
+capacity_kwh = 10.0
+max_charge_kw = 5.0
+max_discharge_kw = 5.0
+charge_efficiency_frac = 0.95
+discharge_efficiency_frac = 0.95
+soc_min_frac = 0.10
+soc_max_frac = 1.00
+initial_soc_frac = 0.50
+self_discharge_frac_per_day = 0.001
+degradation_cost_eur_per_kwh = 0.03
+
+[grid]
+max_import_kw = 30.0
+max_export_kw = 7.0
+
+[tariff]
+grid_fee_eur_per_kwh = 0.10
+levies_eur_per_kwh = 0.04
+vat_frac = 0.19
+feed_in_eur_per_kwh = 0.078
+no_feed_in_at_negative_spot = true
+
+[load]
+annual_kwh = 4000.0

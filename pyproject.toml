@@ -1,0 +1,155 @@
+[project]
+name = "eis"
+version = "0.1.0"
+description = "Energy Intelligence Platform: forecast, optimize and explain a household's energy use"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.0",
+    "pandas>=2.2",
+    "pydantic>=2.8",
+    "typer>=0.12",
+]
+
+[project.scripts]
+eis = "eis.cli:app"
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "hypothesis>=6.100",
+    "import-linter>=2.1",
+    "pandas-stubs>=2.2",
+    "pyright>=1.1.380",
+    "pytest>=8.3",
+    "pytest-socket>=0.7",
+    "ruff>=0.8",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "N", "UP", "B", "C4", "SIM", "RET", "PIE", "PT", "ARG",
+    "ERA", "PTH", "RUF", "T20",
+    "DTZ",   # naive datetimes (CLAUDE.md: tz-aware UTC everywhere)
+    "NPY",   # NPY002 bans legacy global np.random (CLAUDE.md invariant 7)
+    "PD",
+    "TID",   # banned-api, see below
+    "S",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+# The single sanctioned place to create generators.
+"src/eis/core/rng.py" = ["TID251"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"random".msg = "Pass an explicit np.random.Generator instead (CLAUDE.md invariant 7)."
+"numpy.random.default_rng".msg = "Create generators only via eis.core.rng so every run is seeded (CLAUDE.md invariant 7)."
+
+[tool.pyright]
+include = ["src", "tests"]
+pythonVersion = "3.12"
+typeCheckingMode = "strict"
+venvPath = "."
+venv = ".venv"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config", "--disable-socket", "--allow-unix-socket"]
+xfail_strict = true
+filterwarnings = ["error"]
+
+# Mirrors the dependency table in CLAUDE.md → Architecture. Change both together.
+[tool.importlinter]
+root_package = "eis"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "core imports nothing else from eis"
+type = "forbidden"
+source_modules = ["eis.core"]
+forbidden_modules = [
+    "eis.data", "eis.sim", "eis.forecast", "eis.optimize", "eis.safety",
+    "eis.engine", "eis.eval", "eis.api", "eis.agent", "eis.app", "eis.cli",
+]
+
+[[tool.importlinter.contracts]]
+name = "data imports only core"
+type = "forbidden"
+source_modules = ["eis.data"]
+forbidden_modules = [
+    "eis.sim", "eis.forecast", "eis.optimize", "eis.safety",
+    "eis.engine", "eis.eval", "eis.api", "eis.agent", "eis.app", "eis.cli",
+]
+
+[[tool.importlinter.contracts]]
+name = "pure packages are mutually independent"
+type = "independence"
+modules = ["eis.sim", "eis.forecast", "eis.optimize", "eis.safety"]
+
+[[tool.importlinter.contracts]]
+name = "pure packages import only core (no data access, no look-ahead)"
+type = "forbidden"
+source_modules = ["eis.sim", "eis.forecast", "eis.optimize", "eis.safety"]
+forbidden_modules = [
+    "eis.data", "eis.engine", "eis.eval", "eis.api", "eis.agent", "eis.app", "eis.cli",
+]
+
+[[tool.importlinter.contracts]]
+name = "engine does not import consumers"
+type = "forbidden"
+source_modules = ["eis.engine"]
+forbidden_modules = ["eis.eval", "eis.api", "eis.agent", "eis.app", "eis.cli"]
+
+[[tool.importlinter.contracts]]
+name = "eval imports only core"
+type = "forbidden"
+source_modules = ["eis.eval"]
+forbidden_modules = [
+    "eis.data", "eis.sim", "eis.forecast", "eis.optimize", "eis.safety",
+    "eis.engine", "eis.api", "eis.agent", "eis.app", "eis.cli",
+]
+
+[[tool.importlinter.contracts]]
+name = "api facade does not import consumers"
+type = "forbidden"
+source_modules = ["eis.api"]
+forbidden_modules = ["eis.agent", "eis.app", "eis.cli"]
+
+[[tool.importlinter.contracts]]
+name = "agent reaches the system only through api, safety and eval"
+type = "forbidden"
+source_modules = ["eis.agent"]
+forbidden_modules = [
+    "eis.data", "eis.sim", "eis.forecast", "eis.optimize", "eis.engine", "eis.app", "eis.cli",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "app reaches the system only through api, agent and eval"
+type = "forbidden"
+source_modules = ["eis.app"]
+forbidden_modules = [
+    "eis.data", "eis.sim", "eis.forecast", "eis.optimize", "eis.safety", "eis.engine", "eis.cli",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "network clients only in data (CLAUDE.md invariant 8)"
+type = "forbidden"
+source_modules = [
+    "eis.core", "eis.sim", "eis.forecast", "eis.optimize", "eis.safety",
+    "eis.engine", "eis.eval", "eis.api", "eis.agent", "eis.app", "eis.cli",
+]
+forbidden_modules = ["httpx", "requests", "urllib3", "aiohttp"]

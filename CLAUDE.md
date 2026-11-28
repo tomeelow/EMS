@@ -30,7 +30,8 @@ Rows marked *(planned)* don't exist yet. Their task is in brackets.
 | `make format` | Auto-format and apply safe lint fixes |
 | `uv run eis config show [path]` | Validate a scenario config and print it |
 | `uv run eis data prices --start YYYY-MM-DD --end YYYY-MM-DD` | Fetch DE-LU day-ahead prices into `data/` |
-| `uv run eis data weather-actuals --start … --end …` | Fetch actual weather at the config's site into `data/`. P1.9 merges both commands into `eis data fetch` |
+| `uv run eis data weather-actuals --start … --end …` | Fetch actual weather at the config's site into `data/` |
+| `uv run eis data weather-forecasts --start … --end …` | Fetch archived ICON forecasts (leads of 1 and 2 days) at the config's site. P1.9 merges these `data` commands into `eis data fetch` |
 | *(planned, P1.9)* `uv run eis data fetch --start … --end …` | Populates the local data cache (idempotent) |
 | *(planned, P5.6)* `uv run eis backtest --start … --end … --controllers rule,mpc,oracle` | Headline economics |
 | *(planned, P7.2)* `uv run eis live advance` | Catches the live house up to now |
@@ -111,6 +112,7 @@ These rules keep the results honest. Each one gets a mechanical check, and the c
 - Day-ahead (SDAC) prices are 15-min since Oct 2025 and hourly before that. Adapters label the resolution, and anything spanning the switch must handle both.
 - Prices for the next day publish around 13:00 local (final results ~12:57 CET). Before that, the known-price horizon ends at midnight, so the optimizer horizon must not assume 24h of known prices. Stamp day-ahead prices `issued_at` = 13:00 local on D-1.
 - Open-Meteo radiation values are hourly means of the *preceding* hour, while temperature, wind and cloud cover are instants. `eis.data.open_meteo.interval_means` converts both to means over [t, t+1h), which a real-data solar-noon check confirmed. Don't resample raw Open-Meteo values any other way.
+- Open-Meteo Previous Runs (`_previous_dayN`) gives values predicted about N×24 h before valid time, with no run identity. The adapter stamps a conservative `issued_at` and never requests the unsuffixed lead-0 series, which is close to an analysis (D-016, `tests/data/test_open_meteo_forecasts.py`).
 - The Open-Meteo archive rejects `end_date` after today, and it includes today's not-yet-happened hours. The adapter clamps the first and drops the second.
 - Licenses: Energy-Charts prices are licensed per bidding zone (DE-LU: CC BY 4.0 via SMARD), so store `license_info` and show the attribution. Open-Meteo is CC BY 4.0 and its free API is non-commercial only.
 - Negative prices are common on sunny weekends. The optimizer needs PV curtailment, and it must not "burn" energy by charging and discharging in the same interval.

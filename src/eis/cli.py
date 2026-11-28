@@ -2,12 +2,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 
+import pandas as pd
 import typer
 
 from eis.core.config import load_config
 from eis.data.energy_charts import EnergyChartsPrices
 from eis.data.http import default_client
-from eis.data.open_meteo import OpenMeteoActuals, missing_hours
+from eis.data.open_meteo import OpenMeteoActuals, OpenMeteoForecasts, missing_hours
 from eis.data.store import RawStore
 
 app = typer.Typer(no_args_is_help=True, help="Energy Intelligence Platform")
@@ -65,10 +66,41 @@ def data_weather_actuals(
     root: Annotated[Path, typer.Option(help="Data store root")] = DEFAULT_DATA_ROOT,
 ) -> None:
     """Fetch Open-Meteo actual weather (ECMWF IFS) at the config's site into the store."""
-    site = load_config(config).site
     start_utc, end_utc = start.replace(tzinfo=UTC), end.replace(tzinfo=UTC)
+    site_name, frame, files = _fetch_weather(OpenMeteoActuals, start_utc, end_utc, config, root)
+    typer.echo(
+        f"{site_name}: {len(frame)} hours {frame['ts_utc'].min()} → {frame['ts_utc'].max()}; "
+        f"{_gaps(frame, start_utc, end_utc)}; {files} monthly files under {root}"
+    )
+
+
+@data_app.command("weather-forecasts")
+def data_weather_forecasts(
+    start: UtcDay,
+    end: Annotated[datetime, typer.Option(formats=["%Y-%m-%d"], help="UTC date, exclusive")],
+    config: Annotated[Path, typer.Option(exists=True, dir_okay=False)] = DEFAULT_CONFIG,
+    root: Annotated[Path, typer.Option(help="Data store root")] = DEFAULT_DATA_ROOT,
+) -> None:
+    """Fetch archived DWD ICON forecasts (1 and 2 days ahead) at the config's site."""
+    start_utc, end_utc = start.replace(tzinfo=UTC), end.replace(tzinfo=UTC)
+    site_name, frame, files = _fetch_weather(OpenMeteoForecasts, start_utc, end_utc, config, root)
+    per_lead = [
+        f"lead {lead} d: {len(rows)} hours, {_gaps(rows, start_utc, end_utc)}"
+        for lead, rows in frame.groupby("lead_days")
+    ]
+    typer.echo(f"{site_name}: {'; '.join(per_lead)}; {files} monthly files under {root}")
+
+
+def _fetch_weather(
+    source_type: type[OpenMeteoActuals] | type[OpenMeteoForecasts],
+    start_utc: datetime,
+    end_utc: datetime,
+    config: Path,
+    root: Path,
+) -> tuple[str, pd.DataFrame, int]:
+    site = load_config(config).site
     with default_client() as client:
-        source = OpenMeteoActuals(
+        source = source_type(
             client,
             clock=lambda: datetime.now(UTC),
             latitude_deg=site.latitude_deg,
@@ -78,10 +110,10 @@ def data_weather_actuals(
     if frame.empty:
         typer.echo("No weather returned for that range.")
         raise typer.Exit(1)
-    paths = RawStore(root).write(source.spec, frame)
+    return site.name, frame, len(RawStore(root).write(source.spec, frame))
+
+
+def _gaps(frame: pd.DataFrame, start_utc: datetime, end_utc: datetime) -> str:
     gaps = missing_hours(frame, start_utc, min(end_utc, frame["ts_utc"].max().to_pydatetime()))
-    typer.echo(
-        f"{site.name}: {len(frame)} hours {frame['ts_utc'].min()} → {frame['ts_utc'].max()}; "
-        f"{len(gaps)} missing hours{': ' + ', '.join(map(str, gaps[:5])) if len(gaps) else ''}; "
-        f"{len(paths)} monthly files under {root}"
-    )
+    listed = ": " + ", ".join(map(str, gaps[:5])) if len(gaps) else ""
+    return f"{len(gaps)} missing hours{listed}"

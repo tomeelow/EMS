@@ -7,7 +7,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[-]` dropped (reason i
 ## Current focus
 
 - **Phase:** P1 Data (P0 done except P0.8)
-- **Next task:** P1.5 (weather on the Berlin placeholder until O-1; re-fetch takes ~1 s per source)
+- **Next task:** P1.6 (weather is on the Berlin placeholder until O-1; a full re-fetch takes ~30 s per source)
 - **Blocked on:** P0.8 needs a GitHub remote; O-1 real site coordinates before P1.4
 - **Last updated:** 2026-11-28
 
@@ -63,7 +63,7 @@ Goal: cache every external input locally, stamp it with when it was known, and m
   *Done when:* fixture tests pass, and a real fetch covers the backtest window.
 - [x] **P1.4** Weather actuals adapter: Open-Meteo historical (GHI, DNI, DHI, temperature, wind, cloud cover) at the site. Uses the archive API with `models=ecmwf_ifs` (D-015).
   *Done when:* one year is fetched, with gaps either absent or reported.
-- [ ] **P1.5** Weather forecast adapter: archived forecasts by lead time (Open-Meteo Previous Runs, ICON models) with `issued_at`.
+- [x] **P1.5** Weather forecast adapter: archived forecasts by lead time (Open-Meteo Previous Runs, ICON models) with `issued_at`. Uses `icon_seamless` at leads of 1 and 2 days with a conservative `issued_at` (D-016).
   *Done when:* for a sample day, `issued_at` precedes the target time and the day-ahead forecast measurably differs from actuals.
 - [ ] **P1.6** Tariff model: spot → import price (grid fee, levies, VAT) and export price (EEG feed-in, zero during negative-price intervals if the Solarspitzengesetz applies). All parameters come from config (O-5).
   *Done when:* unit tests match hand-computed examples.
@@ -222,6 +222,7 @@ Goal: 24h-ahead quantile forecasts (at least q10/q50/q90) of house load and PV, 
 | D-013 | 2026-11-28 | Energy-Charts is fetched one calendar year per request, with up to 4 attempts on HTTP 429 (honouring `Retry-After`, then exponential backoff) | Monthly requests got rate-limited on the fourth call (`Retry-After: 7`), and one request already serves a full year. |
 | D-014 | 2026-11-28 | ENTSO-E fallback deferred (P1.10) | It needs a token that only the user can register for. The interface is in place so it drops in without changes elsewhere. |
 | D-015 | 2026-11-28 | Weather actuals come from the Open-Meteo archive with `models=ecmwf_ifs` (9 km, 2017+). Every variable is stored as a mean over [t, t+1h) labelled t: radiation is shifted back an hour, and instants are averaged pairwise. `issued_at = fetched_at` | `best_match` resolves to IFS today but could change silently. ERA5 is 28 km and lags ~6 days. One semantics per row avoids mixing interval means with instants. Actuals are ground truth only, so no earlier availability is claimed. |
+| D-016 | 2026-11-28 | Weather forecasts come from Open-Meteo Previous Runs, `models=icon_seamless` (ICON-D2 then ICON-EU), leads of 1 and 2 days, each stored as its own version of the hour. `issued_at = interval end − lead + 4 h`, and rows not yet issued at fetch time are dropped. The lead-0 series is never fetched | The API gives values "predicted ~N×24 h before valid time" stitched from runs every 1–3 h, with no run identity. The 4 h margin covers run latency and the stitching, so a backtest can only be pessimistic. Lead 0 is close to an analysis and would leak the actuals. With two leads, `as_of(t)` covers up to t+43 h, enough for a 24 h horizon. The Single Runs API has exact init times, but its ICON archive starts ~Sep 2025, too late for training. Revisit it for P7.3. |
 
 ## Open decisions
 
@@ -274,3 +275,4 @@ Written from memory on 2026-11-28 and checked the same day. ✅ = confirmed, ✏
   - Added CLI tests for `eis config show`. 71 tests pass.
 - 2026-11-28: P1.3 done (Energy-Charts). Real fetch 2024-01-01 → 2026-11-29: 56,138 contiguous intervals (15,334 hourly, 40,804 at 15 min), 35 monthly files, 1.2 MB. The backtest window has exactly 35,040 quarter-hours, all on the 15-min MTU. Spot ranges −0.500 to 0.747 €/kWh, median 0.109; 1,860 intervals (5.3%) are negative. On real data, tomorrow's prices are invisible at 12:59 CET and present at 13:00. The network contract caught the CLI building an HTTP client, which now lives in `eis.data.http`. 86 tests pass.
 - 2026-11-28: P1.4 done for the Berlin placeholder. 25,507 hours (2024-01-01 → 2026-11-28 18:00 UTC), 0 missing, 35 monthly files. Physics check on real data: the GHI-weighted mean time of day in 2025 is 11:05 UTC against solar noon at ~11:06 UTC, which confirms interval-start labels (end labels would give ~12:06). 2025 GHI is 1,213 kWh/m², above Berlin's usual ~1,000–1,150. 2025 was a very sunny year, but IFS may also run high, so cross-check it against PVGIS in P2.1. No night-time GHI, and DHI ≤ GHI everywhere. 97 tests pass.
+- 2026-11-28: P1.5 done for the Berlin placeholder. Real fetch 2024-02-01 → 2026-11-28 22:00 UTC: lead 1 has 24,767 hours with 0 missing; lead 2 has 24,731, with 36 missing (2026-04-10 00:00 → 04-11 11:00, reported). 34 monthly files. Against ECMWF actuals, lead-1 GHI has bias −12 W/m², RMSE 63 W/m², corr 0.958, and its sum is 8% below the actuals; temperature has RMSE 1.3 °C, corr 0.989. Lead 2 is slightly worse (GHI RMSE 67). The ICON-vs-IFS GHI offset feeds the P2.1 PVGIS check. At a decision at 2026-06-20 10:00 UTC, `as_of` returns lead 1 up to +19 h and lead 2 up to +43 h. Two mutations were caught: no issue-time filter, and no lead offset. 108 tests pass. Actuals and forecasts now share one request/parse path in `open_meteo.py`.
